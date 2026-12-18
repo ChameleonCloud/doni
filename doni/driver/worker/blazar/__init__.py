@@ -347,24 +347,27 @@ class BaseBlazarWorker(BaseWorker):
     def _resource_update(
         self, context, resource_id, expected_state
     ) -> WorkerResult.Base:
-        """Attempt to update existing host in blazar."""
+        """Update an existing Blazar resource."""
         result = {}
         try:
             existing_state = call_blazar(
                 context, f"{self.resource_path}/{resource_id}"
             ).get(self.resource_type)
-            # Do not make any changes if not needed
-            if not any(
-                existing_state.get(k) != expected_state[k]
-                for k in expected_state.keys()
-            ):
+            # Send only changed fields. Blazar returns 409 for any capability
+            # referenced by an active lease (such as uid), even if unchanged.
+            changes = {
+                key: value
+                for key, value in expected_state.items()
+                if existing_state.get(key) != value
+            }
+            if not changes:
                 return WorkerResult.Success()
 
-            expected_state = call_blazar(
+            updated_resource = call_blazar(
                 context,
                 f"{self.resource_path}/{resource_id}",
                 method="put",
-                json=expected_state,
+                json=changes,
             ).get(self.resource_type)
         except KeystoneServiceAPIError as exc:
             # TODO what error code does blazar return if the host has a lease already?
@@ -381,8 +384,8 @@ class BaseBlazarWorker(BaseWorker):
             raise  # Unhandled exception
         else:
             # On success, cache resource_id and updated time
-            result["blazar_resource_id"] = expected_state.get("id")
-            result["resource_updated_at"] = expected_state.get("updated_at")
+            result["blazar_resource_id"] = updated_resource.get("id")
+            result["resource_updated_at"] = updated_resource.get("updated_at")
             return WorkerResult.Success(result)
 
     def _resource_delete(self, context: "RequestContext", resource_id: "str"):
