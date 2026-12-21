@@ -254,6 +254,44 @@ def test_existing_device(
     assert blazar_request.call_count == call_count
 
 
+def test_update_removes_only_the_missing_device_profile(
+    mocker,
+    admin_context: "RequestContext",
+    blazar_worker: BlazarDeviceWorker,
+    database: utils.DBFixtures,
+) -> None:
+    hardware = get_fake_hardware(database)
+    hardware.properties["device_profiles"] = ["pi_libcamera", "pi_serial"]
+    device = {
+        **blazar_worker.expected_state(hardware, {}),
+        "id": TEST_BLAZAR_RESOURCE_ID,
+        "name": hardware.name,
+        "reservable": True,
+        "created_at": "2026-01-01T00:00:00",
+        "updated_at": None,
+        "deleted": None,
+        "deleted_at": None,
+    }
+    hardware.properties["device_profiles"] = ["pi_serial"]
+    put_bodies = []
+
+    def _stub_blazar_request(
+        path: str, method: str, json: dict | None = None, **kwargs
+    ) -> utils.MockResponse | None:
+        if method == "put" and path == f"/devices/{TEST_BLAZAR_RESOURCE_ID}":
+            put_bodies.append(json)
+            return utils.MockResponse(200, {"device": device})
+        return _stub_blazar_device_exist(path, method, json, device_details=device)
+
+    get_mocked_blazar(mocker, _stub_blazar_request)
+    result = blazar_worker.process(
+        context=admin_context, hardware=hardware, state_details=TEST_STATE_DETAILS
+    )
+
+    assert isinstance(result, WorkerResult.Success)
+    assert put_bodies == [{"pi_libcamera": None}]
+
+
 def test_no_updates_to_device(
     mocker,
     admin_context: "RequestContext",

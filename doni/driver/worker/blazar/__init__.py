@@ -79,6 +79,12 @@ class BaseBlazarWorker(BaseWorker):
     # How will the resource be looked up?
     resource_pk = "name"
 
+    # Blazar returns model fields and extra capabilities in one dictionary.
+    # Set this to the model's columns to delete capabilities missing from
+    # Doni. Leave it as None to preserve them. Physical hosts need this
+    # default because Blazar stores its own disabled_reason as a capability.
+    blazar_model_fields: set[str] | None = None
+
     fields = [
         WorkerField(
             "authorized_projects",
@@ -360,6 +366,12 @@ class BaseBlazarWorker(BaseWorker):
                 for key, value in expected_state.items()
                 if existing_state.get(key) != value
             }
+            # Blazar keeps omitted capabilities. Send null to remove them.
+            if self.blazar_model_fields is not None:
+                capabilities = existing_state.keys() - self.blazar_model_fields
+                for key in capabilities - expected_state.keys():
+                    changes[key] = None
+
             if not changes:
                 return WorkerResult.Success()
 

@@ -18,6 +18,20 @@ class BlazarDeviceWorker(BaseBlazarWorker):
     resource_path = "/devices"
     resource_type = "device"
 
+    # Doni owns every extra capability on a device. These are the columns
+    # of Blazar's Device model in blazar/db/sqlalchemy/models.py.
+    blazar_model_fields = {
+        "id",
+        "name",
+        "device_type",
+        "device_driver",
+        "reservable",
+        "created_at",
+        "updated_at",
+        "deleted",
+        "deleted_at",
+    }
+
     fields = BaseBlazarWorker.fields + [
         WorkerField(
             "blazar_device_driver",
