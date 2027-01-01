@@ -48,6 +48,16 @@ def balena_worker(test_config):
     return worker
 
 
+def test_periodic_query_interval(test_config):
+    """The Balena state query uses the configured interval."""
+    worker = BalenaWorker()
+    worker.register_opts(test_config)
+    assert worker.fetch_observed_state.__func__._periodic_spacing == 300
+    test_config.set_override("periodic_query_interval", 45, group="balena")
+    worker.register_opts(test_config)
+    assert worker.fetch_observed_state.__func__._periodic_spacing == 45
+
+
 def mock_balena(mocker, request_fn):
     mock_adapter = mock.MagicMock()
     mock_request = mock_adapter.request

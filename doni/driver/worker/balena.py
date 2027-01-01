@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
-from oslo_config.cfg import DictOpt, StrOpt
+from oslo_config.cfg import DictOpt, IntOpt, StrOpt
 from oslo_log import log
 from futurist import periodics
 
@@ -88,8 +88,22 @@ class BalenaWorker(BaseWorker):
                 "defined in the ``device_fleet_mapping`` must implement this service."
             ),
         ),
+        IntOpt(
+            "periodic_query_interval",
+            min=1,
+            default=300,
+            help=(
+                "How often, in seconds, to query Balena for current device state."
+            ),
+        ),
     ]
     opt_group = "balena"
+
+    def register_opts(self, conf):
+        super().register_opts(conf)
+        self.fetch_observed_state.__func__._periodic_spacing = (
+            conf.balena.periodic_query_interval
+        )
 
     def process(
         self,
