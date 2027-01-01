@@ -92,18 +92,21 @@ class BalenaWorker(BaseWorker):
             "periodic_query_interval",
             min=1,
             default=300,
-            help=(
-                "How often, in seconds, to query Balena for current device state."
-            ),
+            help="How often, in seconds, to query Balena for current device state.",
         ),
     ]
     opt_group = "balena"
 
     def register_opts(self, conf):
         super().register_opts(conf)
-        self.fetch_observed_state.__func__._periodic_spacing = (
-            conf.balena.periodic_query_interval
+
+        @periodics.periodic(
+            spacing=conf[self.opt_group].periodic_query_interval, run_immediately=True
         )
+        def poll_observed_state(context):
+            return self.fetch_observed_state(context)
+
+        self.poll_observed_state = poll_observed_state
 
     def process(
         self,
@@ -246,7 +249,6 @@ class BalenaWorker(BaseWorker):
             device_vars.update(existing["id"], value)
             LOG.info(f"Updated device env var {key} for {hardware_uuid}")
 
-    @periodics.periodic(spacing=300, run_immediately=True)
     def fetch_observed_state(self, context):
         """Get current info from balena.
 
