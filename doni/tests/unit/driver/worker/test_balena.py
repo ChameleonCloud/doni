@@ -1,6 +1,7 @@
 """Unit tests for balena sync worker."""
 from unittest import mock
 import pytest
+from futurist import periodics
 from oslo_utils import uuidutils
 from balena import Balena
 from doni.driver.worker.balena import BalenaWorker
@@ -46,6 +47,22 @@ def balena_worker(test_config):
     worker = BalenaWorker()
     worker.register_opts(test_config)
     return worker
+
+
+def test_periodic_query_interval(test_config, balena_worker, mocker):
+    """Each worker schedules one immediate query at its configured interval."""
+    test_config.config(group="balena", periodic_query_interval=45)
+    worker = BalenaWorker()
+    worker.register_opts(test_config)
+    context = mock.sentinel.context
+    for instance, interval in [(balena_worker, 300), (worker, 45)]:
+        scheduler = periodics.PeriodicWorker.create([instance], args=(context,))
+        (watcher,) = scheduler.iter_watchers()
+        assert watcher.work.callback._periodic_spacing == interval
+        assert watcher.work.callback._periodic_run_immediately
+        fetch = mocker.patch.object(instance, "fetch_observed_state")
+        watcher.work()
+        fetch.assert_called_once_with(context)
 
 
 def mock_balena(mocker, request_fn):
